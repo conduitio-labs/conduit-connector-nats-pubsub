@@ -87,6 +87,9 @@ func (w *Writer) getAsyncErr() error {
 // Write queues a record for publishing on the subject. The record is not safe
 // to ack until Flush returns nil.
 func (w *Writer) Write(record opencdc.Record) error {
+	// Invariant 1: after an observed rejection nothing more is published, so
+	// nothing is acked past it.
+	// guard: nats-pubsub-sticky-rejection tests=TestDestination_Write_RejectedPublishFails
 	if err := w.getAsyncErr(); err != nil {
 		return fmt.Errorf("connection reported an error, refusing to publish: %w", err)
 	}

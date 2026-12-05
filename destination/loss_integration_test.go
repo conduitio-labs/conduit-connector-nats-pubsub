@@ -17,6 +17,7 @@ package destination
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +76,8 @@ func TestDestination_Write_RejectedPublishFails(t *testing.T) {
 	n, err = write("again")
 	is.True(err != nil)
 	is.Equal(n, 0)
+	// Refused before publishing, not merely failed again at the flush.
+	is.True(strings.Contains(err.Error(), "refusing to publish"))
 }
 
 // The flush must not turn a permitted publish into a failure.

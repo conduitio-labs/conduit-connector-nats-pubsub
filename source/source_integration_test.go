@@ -244,20 +244,23 @@ func TestSource_ReadPubSubSuccessManyMessage(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second*5)
 	defer cancel()
 
-	records := make([]opencdc.Record, 0)
+	// Publish once, up front: publishing per retry overflows the buffer.
 	for i := 0; i < 128; i++ {
-		err = testConn.Publish(subject, []byte(`{"level": "info"}`))
-		if err != nil {
+		if err = testConn.Publish(subject, []byte(`{"level": "info"}`)); err != nil {
 			t.Fatalf("publish message: %v", err)
 
 			return
 		}
+	}
+	if err = testConn.Flush(); err != nil {
+		t.Fatalf("flush: %v", err)
+	}
 
+	records := make([]opencdc.Record, 0)
+	for len(records) < 128 {
 		record, err := source.Read(ctx)
 		if err != nil {
 			if errors.Is(err, sdk.ErrBackoffRetry) {
-				i--
-
 				continue
 			}
 			t.Fatalf("read message: %v", err)
