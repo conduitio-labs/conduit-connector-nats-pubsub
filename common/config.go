@@ -40,6 +40,23 @@ type Config struct {
 	// were already connected to previously, formatted as a time.Duration string.
 	ReconnectWait time.Duration `json:"reconnectWait" default:"5s"`
 
+	// Accepts that core NATS pub/sub is at-most-once and loses messages.
+	// Source: messages published while the pipeline is stopped, restarting or
+	// disconnected; messages dropped when the subscription buffer is full
+	// (slow consumer); received messages still buffered when the pipeline
+	// stops (Teardown discards them and fails with
+	// NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED); after a crash, records
+	// already handed to Conduit that the destination has not durably written.
+	// Destination: records published while no subscriber is connected, to a
+	// slow subscriber the server drops them for, or lost when the server
+	// restarts or a cluster link fails before delivering; a publish the server
+	// rejects or a down connection fails Write instead of being acked. A
+	// failed Write may still have delivered part of its batch, so a retry can
+	// duplicate records. Open fails with
+	// NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use
+	// conduit-connector-jetstream for at-least-once delivery.
+	AllowMessageLoss bool `json:"allowMessageLoss" default:"false"`
+
 	TLS TLSConfig `json:"tls"`
 }
 

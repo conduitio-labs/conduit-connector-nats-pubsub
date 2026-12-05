@@ -4,6 +4,26 @@
 
 The [NATS](https://nats.io/) PubSub connector is one of [Conduit](https://github.com/ConduitIO/conduit) plugins. It provides both, a source and a destination NATS PubSub connector.
 
+### Delivery semantics: at-most-once
+
+**This connector loses messages, and it refuses to open unless `allowMessageLoss: true` is set** (error `NATS_PUBSUB_LOSS_NOT_ACCEPTED`).
+
+Core NATS pub/sub delivers a message only to the subscribers connected at the moment it is published. Nothing is stored.
+
+- **Source:**
+  - Messages published while the pipeline is stopped, restarting or disconnected are lost. The connector keeps no position and ignores the position passed to Open, so a restart cannot resume.
+  - Slow consumer: the connector subscribes with a channel of `bufferSize` messages and sets no pending limit or slow-consumer handler. When the channel is full, nats.go drops the incoming message. nats.go reports it once to the connection's async error handler, which makes the next `Read` fail with `got an async error`. The dropped messages are gone and a restart does not bring them back. Raising `bufferSize` only makes it less likely.
+  - A stop discards up to `bufferSize` messages that were already received but not yet read. On Teardown the source unsubscribes first, so nothing new arrives, but the SDK makes no more `Read` calls once Teardown runs (`Source.Teardown`: "there will be no more calls to any other function") and there is no hand-over, so the buffered messages cannot reach Conduit. Teardown logs the count and returns `NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED` instead of dropping them silently. A stop after a slow-consumer error loses the dropped messages plus this buffer.
+  - After a crash, every record the source already handed to Conduit that the destination has not durably written is lost. There is no `Ack` and no position, so nothing is redelivered.
+- **Destination:** the connector publishes with core NATS publish and flushes before `Write` returns, so the server has every record Conduit acks. Core NATS still delivers only to the subscribers connected when the server receives the message and gives the publisher no delivery acknowledgement.
+  - A message published while no subscriber is connected is lost, and Conduit has already acked the record. The same applies to a subscriber that is too slow (the server drops the message for it) and to a server that restarts, or a cluster route, gateway or leafnode link that fails, before delivering.
+  - `Write` fails, so the record is not acked and the pipeline stops, when the server rejects a publish (for example a permissions violation, reported as `-ERR 'Permissions Violation for Publish'`), when the flush is not confirmed within 10s, or when the connection is down or reconnecting. A rejection cannot be attributed to a single record, so once one is observed every later `Write` fails. Any failed `Write` can have delivered part of its batch (an earlier record before a mid-batch publish error, or the whole batch when only the flush confirmation timed out), and records published during a reconnect may be delivered later. Conduit nacks the whole batch, so a retry or DLQ can duplicate those records.
+  - A graceful stop has nothing left to flush: `Write` already flushed. The cost is one server round trip per `Write` call (per batch).
+
+For at-least-once delivery use [conduit-connector-jetstream](https://github.com/ConduitIO/conduit-connector-jetstream) (NATS JetStream).
+
+Breaking change: pipelines that used this connector before must add `allowMessageLoss: true` to the source and the destination. See [CHANGELOG.md](CHANGELOG.md).
+
 ### How to build it
 
 Run `make`.
@@ -45,6 +65,7 @@ The config passed to Configure can contain the following fields.
 | `maxReconnects`            | Sets the number of NATS server reconnect attempts that will be tried before giving up. If negative, then it will never give up trying to reconnect.                                                                                               | false    | `5`                                |
 | `reconnectWait`            | Sets the time to backoff after attempting a reconnect to a NATS server that the connector was already connected to previously.                                                                                                                    | false    | `5s`                               |
 | `bufferSize`               | A buffer size for consumed messages. It must be set to avoid the [slow consumers](https://docs.nats.io/running-a-nats-service/nats_admin/slow_consumers) problem. Minimum allowed value is `64`                                                   | false    | `1024`                             |
+| `allowMessageLoss`         | Must be `true` to open the connector: core NATS pub/sub is at-most-once and loses messages (see [Delivery semantics](#delivery-semantics-at-most-once)). Without it Open fails with `NATS_PUBSUB_LOSS_NOT_ACCEPTED`. | **true** (in practice) | `false`                            |
 
 ## Destination
 
@@ -68,3 +89,4 @@ The config passed to Configure can contain the following fields.
 | `tls.rootCACertPath`       | A path pointed to a TLS root certificate, provide if you want to verify server’s identity. Must be a valid file path                                                                                                                              | false    |                                    |
 | `maxReconnects`            | Sets the number of NATS server reconnect attempts that will be tried before giving up. If negative, then it will never give up trying to reconnect.                                                                                               | false    | `5`                                |
 | `reconnectWait`            | Sets the time to backoff after attempting a reconnect to a NATS server that the connector was already connected to previously.                                                                                                                    | false    | `5s`                               |
+| `allowMessageLoss`         | Must be `true` to open the connector: core NATS pub/sub is at-most-once and loses messages (see [Delivery semantics](#delivery-semantics-at-most-once)). Without it Open fails with `NATS_PUBSUB_LOSS_NOT_ACCEPTED`. | **true** (in practice) | `false`                            |

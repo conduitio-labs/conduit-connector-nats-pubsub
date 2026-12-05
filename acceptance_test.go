@@ -52,7 +52,8 @@ func (d driver) GenerateRecord(_ *testing.T, operation opencdc.Operation) opencd
 //nolint:paralleltest // we don't need the paralleltest here
 func TestAcceptance(t *testing.T) {
 	cfg := map[string]string{
-		destination.ConfigUrls: test.TestURL,
+		destination.ConfigUrls:             test.TestURL,
+		destination.ConfigAllowMessageLoss: "true",
 	}
 
 	sdk.AcceptanceTest(t, driver{

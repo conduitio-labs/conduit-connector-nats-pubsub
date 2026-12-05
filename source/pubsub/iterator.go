@@ -16,9 +16,11 @@ package pubsub
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
+	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
 	"github.com/conduitio/conduit-commons/opencdc"
 	sdk "github.com/conduitio/conduit-connector-sdk"
 	"github.com/google/uuid"
@@ -72,21 +74,40 @@ func (i *Iterator) Next(ctx context.Context) (opencdc.Record, error) {
 	}
 }
 
-// Stop stops the Iterator, unsubscribes from a subject.
-func (i *Iterator) Stop() (err error) {
+// Stop stops the Iterator: it unsubscribes first, so nothing new arrives, then
+// closes the connection.
+//
+// Messages already received but not yet read are discarded: the SDK calls
+// Teardown only after the last Read and has no hand-over at Teardown
+// (conduit-connector-sdk Source.Teardown: "there will be no more calls to any
+// other function"). The discard is not silent: Stop logs the count and
+// returns a *common.BufferedMessagesDiscardedError, after the connection is
+// closed. The report is made even when Unsubscribe fails (for example on an
+// already closed connection); the unsubscribe error is joined to it.
+func (i *Iterator) Stop() error {
+	var unsubErr error
 	if i.subscription != nil {
-		if err = i.subscription.Unsubscribe(); err != nil {
-			return fmt.Errorf("unsubscribe: %w", err)
+		if err := i.subscription.Unsubscribe(); err != nil {
+			// Typically nats.ErrConnectionClosed after reconnects gave up.
+			// The buffer is still dropped below, so it is still reported.
+			unsubErr = fmt.Errorf("unsubscribe: %w", err)
 		}
 	}
 
+	// Unsubscribed (or the connection is closed), so nothing new arrives and
+	// the channel can only shrink now.
+	discarded := len(i.messages)
 	close(i.messages)
 
 	if i.conn != nil {
 		i.conn.Close()
 	}
 
-	return nil
+	if discarded > 0 {
+		return errors.Join(&common.BufferedMessagesDiscardedError{Count: discarded}, unsubErr)
+	}
+
+	return unsubErr
 }
 
 // messageToRecord converts a *nats.Msg to a opencdc.Record.

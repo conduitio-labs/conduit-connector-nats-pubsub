@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
 	"github.com/conduitio-labs/conduit-connector-nats-pubsub/source/pubsub"
 	"github.com/conduitio/conduit-commons/config"
 	"github.com/conduitio/conduit-commons/opencdc"
@@ -67,6 +68,10 @@ func (s *Source) Configure(ctx context.Context, cfg config.Config) error {
 
 // Open opens a connection to NATS and initializes iterators.
 func (s *Source) Open(context.Context, opencdc.Position) error {
+	if err := s.config.RequireMessageLossOptIn("source"); err != nil {
+		return err //nolint:wrapcheck // the coded error is returned as is
+	}
+
 	s.errC = make(chan error, 1)
 
 	opts, err := s.config.ConnectionOptions()
@@ -120,9 +125,17 @@ func (s *Source) Read(ctx context.Context) (opencdc.Record, error) {
 }
 
 // Teardown closes connections, stops iterator.
-func (s *Source) Teardown(context.Context) error {
+//
+// Messages still buffered in the subscription channel cannot be handed to
+// Conduit at this point (the SDK makes no more Read calls once Teardown
+// runs), so Teardown logs and returns a coded error naming how many were
+// discarded instead of dropping them silently.
+func (s *Source) Teardown(ctx context.Context) error {
 	if s.iterator != nil {
 		if err := s.iterator.Stop(); err != nil {
+			if code := common.ErrorCode(err); code != "" {
+				sdk.Logger(ctx).Error().Err(err).Str("code", code).Msg("messages were lost at teardown")
+			}
 			return fmt.Errorf("stop iterator: %w", err)
 		}
 	}
