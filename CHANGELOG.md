@@ -9,4 +9,5 @@
 
 ### Fixed
 
+- Source: after the connection closed for good (reconnects exhausted, or closed by the server) `Read` kept returning `ErrBackoffRetry`, so the pipeline looked healthy while nothing could arrive. The source now registers closed, disconnect and reconnect handlers; once closed, `Read` hands out any still-buffered messages and then fails on every call. The async error handler no longer blocks nats.go's callback goroutine when an error is already pending. The delivery semantics are unchanged (at-most-once).
 - Destination: a publish the server rejects (permissions violation) was dropped silently while `Write` returned success. The destination now registers the connection's async error handler and flushes before `Write` returns; a rejection, an unconfirmed flush or a down connection fails `Write`, and a rejection keeps failing every later `Write`. A record is only acked after the server has it, which also closes the crash-after-`Write` window. Cost: one server round trip per `Write` call.
