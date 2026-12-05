@@ -31,9 +31,10 @@ import (
 func TestSource_Open(t *testing.T) {
 	source := NewSource()
 	err := source.Configure(context.Background(), map[string]string{
-		ConfigUrls:           test.TestURL,
-		ConfigSubject:        "foo",
-		ConfigConnectionName: "super_connection",
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          "foo",
+		ConfigAllowMessageLoss: "true",
+		ConfigConnectionName:   "super_connection",
 	})
 	if err != nil {
 		t.Fatalf("configure source: %v", err)
@@ -59,9 +60,10 @@ func TestSource_Open(t *testing.T) {
 func TestSource_OpenWithPassword(t *testing.T) {
 	source := NewSource()
 	err := source.Configure(context.Background(), map[string]string{
-		ConfigUrls:           test.TestURLWithPassword,
-		ConfigSubject:        "foo",
-		ConfigConnectionName: "super_connection",
+		ConfigUrls:             test.TestURLWithPassword,
+		ConfigSubject:          "foo",
+		ConfigAllowMessageLoss: "true",
+		ConfigConnectionName:   "super_connection",
 	})
 	if err != nil {
 		t.Fatalf("configure source: %v", err)
@@ -87,9 +89,10 @@ func TestSource_OpenWithPassword(t *testing.T) {
 func TestSource_OpenWithToken(t *testing.T) {
 	source := NewSource()
 	err := source.Configure(context.Background(), map[string]string{
-		ConfigUrls:           test.TestURLWithToken,
-		ConfigSubject:        "foo",
-		ConfigConnectionName: "super_connection",
+		ConfigUrls:             test.TestURLWithToken,
+		ConfigSubject:          "foo",
+		ConfigAllowMessageLoss: "true",
+		ConfigConnectionName:   "super_connection",
 	})
 	if err != nil {
 		t.Fatalf("configure source: %v", err)
@@ -115,10 +118,11 @@ func TestSource_OpenWithToken(t *testing.T) {
 func TestSource_OpenWithNKey(t *testing.T) {
 	source := NewSource()
 	err := source.Configure(context.Background(), map[string]string{
-		ConfigUrls:           test.TestURLWithNKey,
-		ConfigSubject:        "foo",
-		ConfigConnectionName: "super_connection",
-		ConfigNkeyPath:       "../test/fixtures/test_nkey_seed.txt",
+		ConfigUrls:             test.TestURLWithNKey,
+		ConfigSubject:          "foo",
+		ConfigAllowMessageLoss: "true",
+		ConfigConnectionName:   "super_connection",
+		ConfigNkeyPath:         "../test/fixtures/test_nkey_seed.txt",
 	})
 	if err != nil {
 		t.Fatalf("configure source: %v", err)
@@ -145,8 +149,9 @@ func TestSource_ReadPubSubSuccessOneMessage(t *testing.T) {
 	subject := "foo_one"
 
 	source, err := createTestPubSub(map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: subject,
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
 	})
 	if err != nil {
 		t.Fatalf("create test pubsub: %v", err)
@@ -203,8 +208,9 @@ func TestSource_ReadPubSubSuccessManyMessage(t *testing.T) {
 	subject := "foo_many"
 
 	source, err := createTestPubSub(map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: subject,
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
 	})
 	if err != nil {
 		t.Fatalf("create test pubsub: %v", err)
@@ -263,8 +269,9 @@ func TestSource_ReadPubSubSuccessNoMessagesBackoff(t *testing.T) {
 	subject := "no_messages"
 
 	source, err := createTestPubSub(map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: subject,
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
 	})
 	if err != nil {
 		t.Fatalf("create test pubsub: %v", err)
@@ -296,9 +303,10 @@ func TestSource_ReadPubSubManyMessagesSlowConsumerErr(t *testing.T) {
 	subject := "slow_consumers_subj"
 
 	source, err := createTestPubSub(map[string]string{
-		ConfigUrls:       test.TestURL,
-		ConfigSubject:    subject,
-		ConfigBufferSize: "64",
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
+		ConfigBufferSize:       "64",
 	})
 	if err != nil {
 		t.Fatalf("create test pubsub: %v", err)

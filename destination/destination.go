@@ -65,6 +65,10 @@ func (d *Destination) Configure(ctx context.Context, cfg config.Config) error {
 
 // Open makes sure everything is prepared to receive records.
 func (d *Destination) Open(context.Context) error {
+	if err := d.config.RequireMessageLossOptIn("destination"); err != nil {
+		return err //nolint:wrapcheck // the coded error is returned as is
+	}
+
 	opts, err := d.config.ConnectionOptions()
 	if err != nil {
 		return fmt.Errorf("get connection options: %w", err)

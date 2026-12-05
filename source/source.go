@@ -67,6 +67,10 @@ func (s *Source) Configure(ctx context.Context, cfg config.Config) error {
 
 // Open opens a connection to NATS and initializes iterators.
 func (s *Source) Open(context.Context, opencdc.Position) error {
+	if err := s.config.RequireMessageLossOptIn("source"); err != nil {
+		return err //nolint:wrapcheck // the coded error is returned as is
+	}
+
 	s.errC = make(chan error, 1)
 
 	opts, err := s.config.ConnectionOptions()

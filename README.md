@@ -4,6 +4,19 @@
 
 The [NATS](https://nats.io/) PubSub connector is one of [Conduit](https://github.com/ConduitIO/conduit) plugins. It provides both, a source and a destination NATS PubSub connector.
 
+### Delivery semantics: at-most-once
+
+**This connector loses messages, and it refuses to open unless `allowMessageLoss: true` is set** (error `NATS_PUBSUB_LOSS_NOT_ACCEPTED`).
+
+Core NATS pub/sub delivers a message only to the subscribers connected at the moment it is published. Nothing is stored.
+
+- **Source:** messages published while the pipeline is stopped, restarting or disconnected are lost. The connector keeps no position and ignores the position passed to Open, so a restart cannot resume. Messages the connector received but had not yet handed to Conduit are lost if it crashes.
+- **Destination:** the connector uses core NATS publish, which returns before the server has the message and gets no server acknowledgement. A message published while no subscriber is connected, or while the connection to the server is down (including a reconnect that gives up), is lost, and Conduit has already acked the record.
+
+For at-least-once delivery use [conduit-connector-jetstream](https://github.com/ConduitIO/conduit-connector-jetstream) (NATS JetStream).
+
+Breaking change: pipelines that used this connector before must add `allowMessageLoss: true` to the source and the destination. See [CHANGELOG.md](CHANGELOG.md).
+
 ### How to build it
 
 Run `make`.
@@ -45,6 +58,7 @@ The config passed to Configure can contain the following fields.
 | `maxReconnects`            | Sets the number of NATS server reconnect attempts that will be tried before giving up. If negative, then it will never give up trying to reconnect.                                                                                               | false    | `5`                                |
 | `reconnectWait`            | Sets the time to backoff after attempting a reconnect to a NATS server that the connector was already connected to previously.                                                                                                                    | false    | `5s`                               |
 | `bufferSize`               | A buffer size for consumed messages. It must be set to avoid the [slow consumers](https://docs.nats.io/running-a-nats-service/nats_admin/slow_consumers) problem. Minimum allowed value is `64`                                                   | false    | `1024`                             |
+| `allowMessageLoss`         | Must be `true` to open the connector: core NATS pub/sub is at-most-once and loses messages (see [Delivery semantics](#delivery-semantics-at-most-once)). Without it Open fails with `NATS_PUBSUB_LOSS_NOT_ACCEPTED`. | **true** (in practice) | `false`                            |
 
 ## Destination
 
@@ -68,3 +82,4 @@ The config passed to Configure can contain the following fields.
 | `tls.rootCACertPath`       | A path pointed to a TLS root certificate, provide if you want to verify server’s identity. Must be a valid file path                                                                                                                              | false    |                                    |
 | `maxReconnects`            | Sets the number of NATS server reconnect attempts that will be tried before giving up. If negative, then it will never give up trying to reconnect.                                                                                               | false    | `5`                                |
 | `reconnectWait`            | Sets the time to backoff after attempting a reconnect to a NATS server that the connector was already connected to previously.                                                                                                                    | false    | `5s`                               |
+| `allowMessageLoss`         | Must be `true` to open the connector: core NATS pub/sub is at-most-once and loses messages (see [Delivery semantics](#delivery-semantics-at-most-once)). Without it Open fails with `NATS_PUBSUB_LOSS_NOT_ACCEPTED`. | **true** (in practice) | `false`                            |

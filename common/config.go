@@ -40,6 +40,14 @@ type Config struct {
 	// were already connected to previously, formatted as a time.Duration string.
 	ReconnectWait time.Duration `json:"reconnectWait" default:"5s"`
 
+	// Accepts that core NATS pub/sub is at-most-once and loses messages: the
+	// source loses messages published while the pipeline is stopped,
+	// restarting or disconnected, and the destination loses messages published
+	// while no subscriber is connected or the server connection is down. Open
+	// fails with NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use
+	// conduit-connector-jetstream for at-least-once delivery.
+	AllowMessageLoss bool `json:"allowMessageLoss" default:"false"`
+
 	TLS TLSConfig `json:"tls"`
 }
 

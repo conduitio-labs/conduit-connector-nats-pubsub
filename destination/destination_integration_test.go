@@ -32,8 +32,9 @@ func TestDestination_OpenSuccess(t *testing.T) {
 	destination := NewDestination()
 
 	err := destination.Configure(context.Background(), map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: "foo_destination",
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          "foo_destination",
+		ConfigAllowMessageLoss: "true",
 	})
 	is.NoErr(err)
 
@@ -50,8 +51,9 @@ func TestDestination_OpenFail(t *testing.T) {
 	destination := NewDestination()
 
 	err := destination.Configure(context.Background(), map[string]string{
-		ConfigUrls:    "nats://localhost:6666",
-		ConfigSubject: "foo_destination",
+		ConfigUrls:             "nats://localhost:6666",
+		ConfigSubject:          "foo_destination",
+		ConfigAllowMessageLoss: "true",
 	})
 	is.NoErr(err)
 
@@ -81,8 +83,9 @@ func TestDestination_WriteOneMessage(t *testing.T) {
 	destination := NewDestination()
 
 	err = destination.Configure(context.Background(), map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: subject,
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
 	})
 	is.NoErr(err)
 
@@ -129,8 +132,9 @@ func TestDestination_WriteManyMessages(t *testing.T) {
 	destination := NewDestination()
 
 	err = destination.Configure(context.Background(), map[string]string{
-		ConfigUrls:    test.TestURL,
-		ConfigSubject: subject,
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          subject,
+		ConfigAllowMessageLoss: "true",
 	})
 	is.NoErr(err)
 

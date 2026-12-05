@@ -8,6 +8,7 @@ import (
 )
 
 const (
+	ConfigAllowMessageLoss        = "allowMessageLoss"
 	ConfigConnectionName          = "connectionName"
 	ConfigCredentialsFilePath     = "credentialsFilePath"
 	ConfigMaxReconnects           = "maxReconnects"
@@ -22,6 +23,12 @@ const (
 
 func (Config) Parameters() map[string]config.Parameter {
 	return map[string]config.Parameter{
+		ConfigAllowMessageLoss: {
+			Default:     "false",
+			Description: "Accepts that core NATS pub/sub is at-most-once and loses messages: the\nsource loses messages published while the pipeline is stopped,\nrestarting or disconnected, and the destination loses messages published\nwhile no subscriber is connected or the server connection is down. Open\nfails with NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use\nconduit-connector-jetstream for at-least-once delivery.",
+			Type:        config.ParameterTypeBool,
+			Validations: []config.Validation{},
+		},
 		ConfigConnectionName: {
 			Default:     "",
 			Description: "Optional connection name (can come in handy when it comes to monitoring).",
