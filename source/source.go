@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
 	"github.com/conduitio-labs/conduit-connector-nats-pubsub/source/pubsub"
@@ -25,6 +26,7 @@ import (
 	"github.com/conduitio/conduit-commons/opencdc"
 	sdk "github.com/conduitio/conduit-connector-sdk"
 	"github.com/nats-io/nats.go"
+	"github.com/rs/zerolog"
 )
 
 // Iterator defines an iterator interface.
@@ -41,6 +43,11 @@ type Source struct {
 	config   Config
 	iterator Iterator
 	errC     chan error
+
+	// closedErr is set once the connection is permanently closed (reconnects
+	// exhausted or closed by the server). Read reports it on every call after
+	// the buffered messages are drained, so a dead source can never look idle.
+	closedErr atomic.Pointer[error]
 }
 
 // NewSource creates new instance of the Source.
@@ -67,7 +74,7 @@ func (s *Source) Configure(ctx context.Context, cfg config.Config) error {
 }
 
 // Open opens a connection to NATS and initializes iterators.
-func (s *Source) Open(context.Context, opencdc.Position) error {
+func (s *Source) Open(ctx context.Context, _ opencdc.Position) error {
 	if err := s.config.RequireMessageLossOptIn("source"); err != nil {
 		return err //nolint:wrapcheck // the coded error is returned as is
 	}
@@ -84,11 +91,7 @@ func (s *Source) Open(context.Context, opencdc.Position) error {
 		return fmt.Errorf("connect to NATS: %w", err)
 	}
 
-	// register an error handler for async errors,
-	// the Source listens to them within the Read method and propagates the error if it occurs.
-	conn.SetErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) {
-		s.errC <- err
-	})
+	s.registerHandlers(sdk.Logger(ctx), conn)
 
 	s.iterator, err = pubsub.NewIterator(pubsub.IteratorParams{
 		Conn:       conn,
@@ -102,9 +105,50 @@ func (s *Source) Open(context.Context, opencdc.Position) error {
 	return nil
 }
 
+// registerHandlers wires the connection's async callbacks. They run on nats.go's
+// callback goroutine, so none of them may block.
+func (s *Source) registerHandlers(logger *zerolog.Logger, conn *nats.Conn) {
+	// Async errors are propagated by Read.
+	conn.SetErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) {
+		s.onAsyncError(err)
+	})
+
+	conn.SetDisconnectErrHandler(func(_ *nats.Conn, err error) {
+		logger.Warn().Err(err).Msg("disconnected from NATS, trying to reconnect; messages published meanwhile are lost")
+	})
+
+	conn.SetReconnectHandler(func(c *nats.Conn) {
+		logger.Info().Str("url", c.ConnectedUrlRedacted()).Msg("reconnected to NATS")
+	})
+
+	// Invoked once, when the connection is closed for good (maxReconnects
+	// exhausted, auth failure, or Close). Without it Read would return
+	// ErrBackoffRetry forever and the pipeline would look healthy.
+	conn.SetClosedHandler(func(c *nats.Conn) {
+		err := c.LastError()
+		if err == nil {
+			err = nats.ErrConnectionClosed
+		}
+		logger.Error().Err(err).Msg("NATS connection closed permanently")
+		s.closedErr.Store(&err)
+	})
+}
+
+// onAsyncError hands an async error to Read without ever blocking nats.go's
+// callback goroutine. errC holds one error; if one is already pending the
+// pipeline is about to fail on it, so a further one is dropped.
+func (s *Source) onAsyncError(err error) {
+	select {
+	case s.errC <- err:
+	default:
+	}
+}
+
 // Read fetches a record from an iterator.
 // If there's no record will return sdk.ErrBackoffRetry.
 // If the Source's errC is not empty will return the underlying error.
+// If the connection is permanently closed, buffered messages are still handed
+// out first (they are already received), then Read returns an error.
 func (s *Source) Read(ctx context.Context) (opencdc.Record, error) {
 	select {
 	case err := <-s.errC:
@@ -112,6 +156,10 @@ func (s *Source) Read(ctx context.Context) (opencdc.Record, error) {
 
 	default:
 		if !s.iterator.HasNext() {
+			if cerr := s.closedErr.Load(); cerr != nil {
+				return opencdc.Record{}, fmt.Errorf("connection closed permanently: %w", *cerr)
+			}
+
 			return opencdc.Record{}, sdk.ErrBackoffRetry
 		}
 

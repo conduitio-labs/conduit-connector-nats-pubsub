@@ -61,7 +61,9 @@ func TestIterator_Stop_ClosedConnectionStillReportsBuffer(t *testing.T) {
 		is.NoErr(conn.Publish("closed_conn", []byte("x")))
 	}
 	is.NoErr(conn.Flush())
+	deadline := time.Now().Add(5 * time.Second)
 	for len(it.messages) < 3 {
+		is.True(time.Now().Before(deadline)) // messages never reached the buffer
 		time.Sleep(5 * time.Millisecond)
 	}
 	conn.Close()
