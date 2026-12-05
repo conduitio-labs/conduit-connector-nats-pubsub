@@ -29,9 +29,15 @@ var (
 
 	// TestURLPermissionsWriter may not publish to "denied.>"; the reader may
 	// only subscribe. See test/configs/server_with_permissions.conf.
-	TestURLPermissionsWriter = "nats://w:w@127.0.0.1:4226" //nolint:gosec // test creds
-	TestURLPermissionsReader = "nats://r:r@127.0.0.1:4226" //nolint:gosec // test creds
+	TestURLPermissionsWriter = permissionsURL("w")
+	TestURLPermissionsReader = permissionsURL("r")
 )
+
+// permissionsURL builds the URL of the permissions server for a user whose
+// password equals its name (test/configs/server_with_permissions.conf).
+func permissionsURL(user string) string {
+	return fmt.Sprintf("nats://%s:%s@127.0.0.1:4226", user, user)
+}
 
 // GetTestConnection returns a connection to a test NATS server.
 func GetTestConnection(url string) (*nats.Conn, error) {
