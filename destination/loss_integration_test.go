@@ -93,3 +93,31 @@ func TestDestination_Write_PermittedPublishSucceeds(t *testing.T) {
 		is.Equal(string(msg.Data), want)
 	}
 }
+
+// A publish error mid-batch must report 0 written: the earlier records are
+// published but not flushed, so acking them would ack unflushed data. Returning
+// the index instead made this return n=1.
+func TestDestination_Write_MidBatchErrorAcksNothing(t *testing.T) {
+	is := is.New(t)
+
+	conn, err := nats.Connect(test.TestURL)
+	is.NoErr(err)
+	t.Cleanup(conn.Close)
+
+	d := NewDestination()
+	is.NoErr(d.Configure(context.Background(), map[string]string{
+		ConfigUrls:             test.TestURL,
+		ConfigSubject:          "mid_batch_subj",
+		ConfigAllowMessageLoss: "true",
+	}))
+	is.NoErr(d.Open(context.Background()))
+	t.Cleanup(func() { _ = d.Teardown(context.Background()) })
+
+	tooBig := make([]byte, 2<<20) // server max_payload is 1 MiB
+	n, err := d.Write(context.Background(), []opencdc.Record{
+		{Payload: opencdc.Change{After: opencdc.RawData("ok")}},
+		{Payload: opencdc.Change{After: opencdc.RawData(tooBig)}},
+	})
+	is.True(errors.Is(err, nats.ErrMaxPayload))
+	is.Equal(n, 0)
+}

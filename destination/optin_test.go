@@ -38,8 +38,9 @@ func TestDestination_Open_RequiresOptIn(t *testing.T) {
 	is.Equal(common.ErrorCode(err), common.ErrCodeLossNotAccepted)
 	is.True(strings.Contains(err.Error(), "when no subscriber is connected"))
 	is.True(strings.Contains(err.Error(), "subscriber is too slow and the server drops the message"))
-	is.True(strings.Contains(err.Error(), "server restarts before delivering"))
+	is.True(strings.Contains(err.Error(), "server restarts or a cluster route, gateway or leafnode link fails"))
 	is.True(strings.Contains(err.Error(), "rejects (permissions violation)"))
+	is.True(strings.Contains(err.Error(), "retry can duplicate records"))
 	is.True(strings.Contains(err.Error(), "down or reconnecting fails Write"))
 	is.True(strings.Contains(err.Error(), "conduit-connector-jetstream"))
 }

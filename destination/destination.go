@@ -96,7 +96,7 @@ func (d *Destination) Open(context.Context) error {
 // Invariant 1: Conduit acks a record when Write returns, so Write returns
 // success only after the server confirmed it processed the publishes and did
 // not reject any of them.
-// guard: nats-pubsub-flush-before-ack tests=TestDestination_Write_RejectedPublishFails
+// guard: nats-pubsub-flush-before-ack tests=TestDestination_Write_RejectedPublishFails|TestDestination_Write_MidBatchErrorAcksNothing
 func (d *Destination) Write(_ context.Context, records []opencdc.Record) (int, error) {
 	for i, record := range records {
 		err := d.writer.Write(record)

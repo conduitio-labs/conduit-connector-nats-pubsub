@@ -60,9 +60,10 @@ func (e *LossNotAcceptedError) Error() string {
 		what = "the destination publishes with core NATS publish and flushes before Write returns, so the server " +
 			"has every record Conduit acks, but core NATS delivers a message only to the subscribers connected at " +
 			"that moment. Records are lost without a trace when no subscriber is connected, when a subscriber is " +
-			"too slow and the server drops the message, and when the server restarts before delivering. A publish " +
+			"too slow and the server drops the message, and when the server restarts or a cluster route, gateway or leafnode link fails before delivering. A publish " +
 			"the server rejects (permissions violation) or a connection that is down or reconnecting fails Write " +
-			"and stops the pipeline instead of being acked"
+			"and stops the pipeline instead of being acked. A failed Write can still have delivered part of its batch " +
+			"(an earlier record, or all of it when only the flush confirmation timed out), so a retry can duplicate records"
 	} else {
 		what = "core NATS pub/sub is at-most-once and the connector keeps no position. Messages are lost " +
 			"when they are published while the pipeline is stopped, restarting or disconnected, " +

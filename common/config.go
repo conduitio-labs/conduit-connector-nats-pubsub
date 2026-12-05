@@ -49,8 +49,10 @@ type Config struct {
 	// already handed to Conduit that the destination has not durably written.
 	// Destination: records published while no subscriber is connected, to a
 	// slow subscriber the server drops them for, or lost when the server
-	// restarts before delivering; a publish the server rejects or a down
-	// connection fails Write instead of being acked. Open fails with
+	// restarts or a cluster link fails before delivering; a publish the server
+	// rejects or a down connection fails Write instead of being acked. A
+	// failed Write may still have delivered part of its batch, so a retry can
+	// duplicate records. Open fails with
 	// NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use
 	// conduit-connector-jetstream for at-least-once delivery.
 	AllowMessageLoss bool `json:"allowMessageLoss" default:"false"`

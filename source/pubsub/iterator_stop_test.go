@@ -17,8 +17,10 @@ package pubsub
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
+	"github.com/conduitio-labs/conduit-connector-nats-pubsub/test"
 	"github.com/matryer/is"
 	"github.com/nats-io/nats.go"
 )
@@ -42,4 +44,31 @@ func TestIterator_Stop_ReportsBufferedMessages(t *testing.T) {
 func TestIterator_Stop_EmptyBufferIsClean(t *testing.T) {
 	is := is.New(t)
 	is.NoErr((&Iterator{messages: make(chan *nats.Msg, 8)}).Stop())
+}
+
+// Unsubscribe fails on an already closed connection; the buffer is dropped
+// anyway, so Stop must still report it.
+func TestIterator_Stop_ClosedConnectionStillReportsBuffer(t *testing.T) {
+	is := is.New(t)
+
+	conn, err := nats.Connect(test.TestURL)
+	is.NoErr(err)
+
+	it, err := NewIterator(IteratorParams{Conn: conn, BufferSize: 64, Subject: "closed_conn"})
+	is.NoErr(err)
+
+	for i := 0; i < 3; i++ {
+		is.NoErr(conn.Publish("closed_conn", []byte("x")))
+	}
+	is.NoErr(conn.Flush())
+	for len(it.messages) < 3 {
+		time.Sleep(5 * time.Millisecond)
+	}
+	conn.Close()
+
+	err = it.Stop()
+	var discarded *common.BufferedMessagesDiscardedError
+	is.True(errors.As(err, &discarded))
+	is.Equal(discarded.Count, 3)
+	is.True(errors.Is(err, nats.ErrConnectionClosed))
 }
