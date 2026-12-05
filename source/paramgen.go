@@ -26,7 +26,7 @@ func (Config) Parameters() map[string]config.Parameter {
 	return map[string]config.Parameter{
 		ConfigAllowMessageLoss: {
 			Default:     "false",
-			Description: "Accepts that core NATS pub/sub is at-most-once and loses messages: the\nsource loses messages published while the pipeline is stopped,\nrestarting or disconnected, and the destination loses messages published\nwhile no subscriber is connected or the server connection is down. Open\nfails with NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use\nconduit-connector-jetstream for at-least-once delivery.",
+			Description: "Accepts that core NATS pub/sub is at-most-once and loses messages.\nSource: messages published while the pipeline is stopped, restarting or\ndisconnected; messages dropped when the subscription buffer is full\n(slow consumer); messages received but not yet handed to Conduit when\nthe connector crashes. Destination: records published while no\nsubscriber is connected or the server connection is down, and records\nConduit already acked that the client had not flushed when the process\ncrashed. Open fails with NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is\ntrue. Use conduit-connector-jetstream for at-least-once delivery.",
 			Type:        config.ParameterTypeBool,
 			Validations: []config.Validation{},
 		},

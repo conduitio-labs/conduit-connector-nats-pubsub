@@ -10,8 +10,13 @@ The [NATS](https://nats.io/) PubSub connector is one of [Conduit](https://github
 
 Core NATS pub/sub delivers a message only to the subscribers connected at the moment it is published. Nothing is stored.
 
-- **Source:** messages published while the pipeline is stopped, restarting or disconnected are lost. The connector keeps no position and ignores the position passed to Open, so a restart cannot resume. Messages the connector received but had not yet handed to Conduit are lost if it crashes.
-- **Destination:** the connector uses core NATS publish, which returns before the server has the message and gets no server acknowledgement. A message published while no subscriber is connected, or while the connection to the server is down (including a reconnect that gives up), is lost, and Conduit has already acked the record.
+- **Source:**
+  - Messages published while the pipeline is stopped, restarting or disconnected are lost. The connector keeps no position and ignores the position passed to Open, so a restart cannot resume.
+  - Slow consumer: the connector subscribes with a channel of `bufferSize` messages and sets no pending limit or slow-consumer handler. When the channel is full, nats.go drops the incoming message. nats.go reports it once to the connection's async error handler, which makes the next `Read` fail with `got an async error`. The dropped messages are gone and a restart does not bring them back. Raising `bufferSize` only makes it less likely.
+  - Messages the connector received but had not yet handed to Conduit are lost if it crashes.
+- **Destination:** the connector uses core NATS publish, which returns before the server has the message and gets no server acknowledgement.
+  - A message published while no subscriber is connected, or while the connection to the server is down (including a reconnect that gives up), is lost, and Conduit has already acked the record.
+  - A crash after `Write` returns loses records Conduit already acked that the client had not yet flushed to the server. A graceful stop flushes.
 
 For at-least-once delivery use [conduit-connector-jetstream](https://github.com/ConduitIO/conduit-connector-jetstream) (NATS JetStream).
 

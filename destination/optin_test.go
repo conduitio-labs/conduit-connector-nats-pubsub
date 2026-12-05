@@ -37,6 +37,8 @@ func TestDestination_Open_RequiresOptIn(t *testing.T) {
 	is.True(err != nil)
 	is.Equal(common.ErrorCode(err), common.ErrCodeLossNotAccepted)
 	is.True(strings.Contains(err.Error(), "no subscriber is connected"))
+	is.True(strings.Contains(err.Error(), "connection to the server is down"))
+	is.True(strings.Contains(err.Error(), "crashes before the client has flushed"))
 	is.True(strings.Contains(err.Error(), "conduit-connector-jetstream"))
 }
 

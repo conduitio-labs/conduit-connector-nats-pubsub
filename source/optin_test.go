@@ -40,6 +40,8 @@ func TestSource_Open_RequiresOptIn(t *testing.T) {
 	is.True(err != nil)
 	is.Equal(common.ErrorCode(err), common.ErrCodeLossNotAccepted)
 	is.True(strings.Contains(err.Error(), "stopped, restarting or disconnected"))
+	is.True(strings.Contains(err.Error(), "slow consumer"))
+	is.True(strings.Contains(err.Error(), "not handed to Conduit") || strings.Contains(err.Error(), "has not handed to Conduit"))
 	is.True(strings.Contains(err.Error(), "conduit-connector-jetstream"))
 	is.True(strings.Contains(err.Error(), "allowMessageLoss"))
 }

@@ -37,11 +37,14 @@ func (e *LossNotAcceptedError) Error() string {
 	var what string
 	if e.Side == "destination" {
 		what = "the destination publishes with core NATS publish, which returns before the server " +
-			"has the message: a message published while no subscriber is connected, or while the " +
-			"connection to the server is down, is lost, and Conduit has already acked the record"
+			"has the message, and Conduit acks the record at once. Records are lost without a trace when " +
+			"no subscriber is connected, when the connection to the server is down, and when the process " +
+			"crashes before the client has flushed its outbound buffer"
 	} else {
-		what = "core NATS pub/sub is at-most-once: messages published while the pipeline is " +
-			"stopped, restarting or disconnected are lost, and the connector keeps no position"
+		what = "core NATS pub/sub is at-most-once and the connector keeps no position. Messages are lost " +
+			"when they are published while the pipeline is stopped, restarting or disconnected, when " +
+			"the subscription buffer is full (slow consumer: nats.go drops the message and the read fails), " +
+			"and when the connector crashes holding messages it received but has not handed to Conduit"
 	}
 	return fmt.Sprintf("[%s] %s (parameter %q). Fix: use conduit-connector-jetstream "+
 		"(https://github.com/ConduitIO/conduit-connector-jetstream) for at-least-once delivery, "+
