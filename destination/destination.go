@@ -29,6 +29,7 @@ import (
 // Writer defines a writer interface needed for the Destination.
 type Writer interface {
 	Write(record opencdc.Record) error
+	Flush() error
 	Close() error
 }
 
@@ -90,13 +91,26 @@ func (d *Destination) Open(context.Context) error {
 	return nil
 }
 
-// Write writes a record into a Destination.
+// Write publishes the records and flushes before returning.
+//
+// Invariant 1: Conduit acks a record when Write returns, so Write returns
+// success only after the server confirmed it processed the publishes and did
+// not reject any of them.
+// guard: nats-pubsub-flush-before-ack tests=TestDestination_Write_RejectedPublishFails
 func (d *Destination) Write(_ context.Context, records []opencdc.Record) (int, error) {
 	for i, record := range records {
 		err := d.writer.Write(record)
 		if err != nil {
-			return i, fmt.Errorf("write: %w", err)
+			// Records before i are published but not flushed, so they are
+			// not reported as written either: an ack needs the flush.
+			return 0, fmt.Errorf("write record %d: %w", i, err)
 		}
+	}
+
+	// A server-side rejection cannot be attributed to one record, so nothing
+	// in the batch is reported as written when it is observed.
+	if err := d.writer.Flush(); err != nil {
+		return 0, fmt.Errorf("write: %w", err)
 	}
 
 	return len(records), nil

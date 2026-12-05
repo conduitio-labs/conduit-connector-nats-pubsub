@@ -43,12 +43,16 @@ type Config struct {
 	// Accepts that core NATS pub/sub is at-most-once and loses messages.
 	// Source: messages published while the pipeline is stopped, restarting or
 	// disconnected; messages dropped when the subscription buffer is full
-	// (slow consumer); messages received but not yet handed to Conduit when
-	// the connector crashes. Destination: records published while no
-	// subscriber is connected or the server connection is down, and records
-	// Conduit already acked that the client had not flushed when the process
-	// crashed. Open fails with NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is
-	// true. Use conduit-connector-jetstream for at-least-once delivery.
+	// (slow consumer); received messages still buffered when the pipeline
+	// stops (Teardown discards them and fails with
+	// NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED); after a crash, records
+	// already handed to Conduit that the destination has not durably written.
+	// Destination: records published while no subscriber is connected, to a
+	// slow subscriber the server drops them for, or lost when the server
+	// restarts before delivering; a publish the server rejects or a down
+	// connection fails Write instead of being acked. Open fails with
+	// NATS_PUBSUB_LOSS_NOT_ACCEPTED unless this is true. Use
+	// conduit-connector-jetstream for at-least-once delivery.
 	AllowMessageLoss bool `json:"allowMessageLoss" default:"false"`
 
 	TLS TLSConfig `json:"tls"`

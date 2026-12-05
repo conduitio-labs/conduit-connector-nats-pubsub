@@ -48,3 +48,16 @@ services:
       start_period: 30s
     volumes:
        - ./configs/server_with_nkey.conf:/etc/nats/nats-server.conf
+
+  nats_with_permissions:
+    image: nats:2.10.20-alpine3.20
+    ports:
+      - "4226:4222"
+    healthcheck:
+      test: ["CMD", "wget", "--output-document", "-", "http://localhost:8222/healthz"]
+      interval: 2s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    volumes:
+       - ./configs/server_with_permissions.conf:/etc/nats/nats-server.conf

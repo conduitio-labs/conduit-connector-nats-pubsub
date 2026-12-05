@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
 	"github.com/conduitio-labs/conduit-connector-nats-pubsub/test"
 	"github.com/conduitio/conduit-commons/opencdc"
 	sdk "github.com/conduitio/conduit-connector-sdk"
@@ -219,6 +220,15 @@ func TestSource_ReadPubSubSuccessManyMessage(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
+		// The loop below publishes once per retry, so some messages may still
+		// be buffered or still in flight; Teardown reports those, so let
+		// them arrive and read them out first.
+		time.Sleep(200 * time.Millisecond)
+		for {
+			if _, err := source.Read(context.Background()); err != nil {
+				break
+			}
+		}
 		if err := source.Teardown(context.Background()); err != nil {
 			t.Fatalf("teardown source: %v", err)
 		}
@@ -315,8 +325,11 @@ func TestSource_ReadPubSubManyMessagesSlowConsumerErr(t *testing.T) {
 	}
 
 	t.Cleanup(func() {
-		if err := source.Teardown(context.Background()); err != nil {
-			t.Fatalf("teardown source: %v", err)
+		// The stop after a slow consumer discards the full buffer on top of
+		// the dropped messages; Teardown must say so.
+		err := source.Teardown(context.Background())
+		if common.ErrorCode(err) != common.ErrCodeBufferedMessagesDiscarded {
+			t.Fatalf("teardown source: expected buffered-messages-discarded, got %v", err)
 		}
 	})
 

@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/conduitio-labs/conduit-connector-nats-pubsub/common"
 	"github.com/conduitio/conduit-commons/opencdc"
 	sdk "github.com/conduitio/conduit-connector-sdk"
 	"github.com/google/uuid"
@@ -72,7 +73,15 @@ func (i *Iterator) Next(ctx context.Context) (opencdc.Record, error) {
 	}
 }
 
-// Stop stops the Iterator, unsubscribes from a subject.
+// Stop stops the Iterator: it unsubscribes first, so nothing new arrives, then
+// closes the connection.
+//
+// Messages already received but not yet read are discarded: the SDK calls
+// Teardown only after the last Read and has no hand-over at Teardown
+// (conduit-connector-sdk Source.Teardown: "there will be no more calls to any
+// other function"). The discard is not silent: Stop logs the count and
+// returns a *common.BufferedMessagesDiscardedError, after the connection is
+// closed.
 func (i *Iterator) Stop() (err error) {
 	if i.subscription != nil {
 		if err = i.subscription.Unsubscribe(); err != nil {
@@ -80,10 +89,16 @@ func (i *Iterator) Stop() (err error) {
 		}
 	}
 
+	// Unsubscribed, so the channel can only shrink now.
+	discarded := len(i.messages)
 	close(i.messages)
 
 	if i.conn != nil {
 		i.conn.Close()
+	}
+
+	if discarded > 0 {
+		return &common.BufferedMessagesDiscardedError{Count: discarded}
 	}
 
 	return nil

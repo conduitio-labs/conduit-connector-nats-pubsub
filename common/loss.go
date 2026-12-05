@@ -23,6 +23,27 @@ import (
 // allowMessageLoss is not true.
 const ErrCodeLossNotAccepted = "NATS_PUBSUB_LOSS_NOT_ACCEPTED"
 
+// ErrCodeBufferedMessagesDiscarded is the stable error code Source.Teardown
+// returns when it discards messages it had received but not handed to Conduit.
+const ErrCodeBufferedMessagesDiscarded = "NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED"
+
+// BufferedMessagesDiscardedError reports messages that were buffered in the
+// source when it was torn down and could not be handed to Conduit.
+type BufferedMessagesDiscardedError struct {
+	// Count is the number of discarded messages.
+	Count int
+}
+
+// Code returns ErrCodeBufferedMessagesDiscarded.
+func (e *BufferedMessagesDiscardedError) Code() string { return ErrCodeBufferedMessagesDiscarded }
+
+func (e *BufferedMessagesDiscardedError) Error() string {
+	return fmt.Sprintf("[%s] %d received messages were still buffered when the source stopped and were discarded: "+
+		"the SDK has no hand-over at Teardown and core NATS cannot redeliver them. Fix: stop the pipeline "+
+		"only after the source has read what it received, or use conduit-connector-jetstream for at-least-once delivery",
+		ErrCodeBufferedMessagesDiscarded, e.Count)
+}
+
 // LossNotAcceptedError is returned by Open when the operator has not accepted
 // that core NATS pub/sub loses messages.
 type LossNotAcceptedError struct {
@@ -36,15 +57,20 @@ func (e *LossNotAcceptedError) Code() string { return ErrCodeLossNotAccepted }
 func (e *LossNotAcceptedError) Error() string {
 	var what string
 	if e.Side == "destination" {
-		what = "the destination publishes with core NATS publish, which returns before the server " +
-			"has the message, and Conduit acks the record at once. Records are lost without a trace when " +
-			"no subscriber is connected, when the connection to the server is down, and when the process " +
-			"crashes before the client has flushed its outbound buffer"
+		what = "the destination publishes with core NATS publish and flushes before Write returns, so the server " +
+			"has every record Conduit acks, but core NATS delivers a message only to the subscribers connected at " +
+			"that moment. Records are lost without a trace when no subscriber is connected, when a subscriber is " +
+			"too slow and the server drops the message, and when the server restarts before delivering. A publish " +
+			"the server rejects (permissions violation) or a connection that is down or reconnecting fails Write " +
+			"and stops the pipeline instead of being acked"
 	} else {
 		what = "core NATS pub/sub is at-most-once and the connector keeps no position. Messages are lost " +
-			"when they are published while the pipeline is stopped, restarting or disconnected, when " +
-			"the subscription buffer is full (slow consumer: nats.go drops the message and the read fails), " +
-			"and when the connector crashes holding messages it received but has not handed to Conduit"
+			"when they are published while the pipeline is stopped, restarting or disconnected, " +
+			"when the subscription buffer is full (slow consumer: nats.go drops the message and the read fails), " +
+			"and when the pipeline is stopped while up to bufferSize received messages are still buffered " +
+			"(Teardown cannot hand them to Conduit, discards them and fails with NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED). " +
+			"After a crash, records the source already handed to Conduit that the destination has not durably " +
+			"written are lost too, because there is no Ack and no redelivery"
 	}
 	return fmt.Sprintf("[%s] %s (parameter %q). Fix: use conduit-connector-jetstream "+
 		"(https://github.com/ConduitIO/conduit-connector-jetstream) for at-least-once delivery, "+
@@ -72,6 +98,10 @@ func ErrorCode(err error) string {
 	var e *LossNotAcceptedError
 	if errors.As(err, &e) {
 		return e.Code()
+	}
+	var d *BufferedMessagesDiscardedError
+	if errors.As(err, &d) {
+		return d.Code()
 	}
 	return ""
 }

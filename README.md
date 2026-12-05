@@ -13,10 +13,12 @@ Core NATS pub/sub delivers a message only to the subscribers connected at the mo
 - **Source:**
   - Messages published while the pipeline is stopped, restarting or disconnected are lost. The connector keeps no position and ignores the position passed to Open, so a restart cannot resume.
   - Slow consumer: the connector subscribes with a channel of `bufferSize` messages and sets no pending limit or slow-consumer handler. When the channel is full, nats.go drops the incoming message. nats.go reports it once to the connection's async error handler, which makes the next `Read` fail with `got an async error`. The dropped messages are gone and a restart does not bring them back. Raising `bufferSize` only makes it less likely.
-  - Messages the connector received but had not yet handed to Conduit are lost if it crashes.
-- **Destination:** the connector uses core NATS publish, which returns before the server has the message and gets no server acknowledgement.
-  - A message published while no subscriber is connected, or while the connection to the server is down (including a reconnect that gives up), is lost, and Conduit has already acked the record.
-  - A crash after `Write` returns loses records Conduit already acked that the client had not yet flushed to the server. A graceful stop flushes.
+  - A stop discards up to `bufferSize` messages that were already received but not yet read. On Teardown the source unsubscribes first, so nothing new arrives, but the SDK makes no more `Read` calls once Teardown runs (`Source.Teardown`: "there will be no more calls to any other function") and there is no hand-over, so the buffered messages cannot reach Conduit. Teardown logs the count and returns `NATS_PUBSUB_BUFFERED_MESSAGES_DISCARDED` instead of dropping them silently. A stop after a slow-consumer error loses the dropped messages plus this buffer.
+  - After a crash, every record the source already handed to Conduit that the destination has not durably written is lost. There is no `Ack` and no position, so nothing is redelivered.
+- **Destination:** the connector publishes with core NATS publish and flushes before `Write` returns, so the server has every record Conduit acks. Core NATS still delivers only to the subscribers connected when the server receives the message and gives the publisher no delivery acknowledgement.
+  - A message published while no subscriber is connected is lost, and Conduit has already acked the record. The same applies to a subscriber that is too slow (the server drops the message for it) and to a server that restarts before delivering.
+  - `Write` fails, so the record is not acked and the pipeline stops, when the server rejects a publish (for example a permissions violation, reported as `-ERR 'Permissions Violation for Publish'`), when the flush is not confirmed within 10s, or when the connection is down or reconnecting. A rejection cannot be attributed to a single record, so once one is observed every later `Write` fails. Records published during a reconnect may still be delivered later, so a retry can duplicate them.
+  - A graceful stop has nothing left to flush: `Write` already flushed. The cost is one server round trip per `Write` call (per batch).
 
 For at-least-once delivery use [conduit-connector-jetstream](https://github.com/ConduitIO/conduit-connector-jetstream) (NATS JetStream).
 
